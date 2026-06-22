@@ -78,6 +78,8 @@
     stop: "M6 6h12v12H6z",
     search: "M11 17a6 6 0 1 0 0-12 6 6 0 0 0 0 12ZM21 21l-4.35-4.35",
     link: "M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71",
+    chevronRight: "M9 18l6-6-6-6",
+    chevronDown: "M6 9l6 6 6-6",
   };
 
   // ── Icon button helper ───────────────────────────────────────────────
@@ -166,7 +168,7 @@
         getLogs(c.id).then(function (r) { data[1](r); loading[1](false); }).catch(function () { loading[1](false); });
       } else if (tab[0] === "db") {
         loading[1](true);
-        getDb(c.id, "dump").then(function (r) { data[1](r); loading[1](false); }).catch(function () { loading[1](false); });
+        getDb(c.id, "list").then(function (r) { data[1](r); loading[1](false); }).catch(function () { loading[1](false); });
       } else if (tab[0] === "inspect") {
         loading[1](true);
         getInspect(c.id).then(function (r) { data[1](r); loading[1](false); }).catch(function () { loading[1](false); });
@@ -241,7 +243,7 @@
       loading[0] ? h("p", { className: "lb-muted" }, "Loading…") :
       tab[0] === "jobs" ? h(JobList, { data: data[0] }) :
       tab[0] === "logs" ? h(LogView, { data: data[0] }) :
-      tab[0] === "db" ? h(DbView, { data: data[0] }) :
+      tab[0] === "db" ? h(DbView, { data: data[0], capsuleId: c.id }) :
       tab[0] === "inspect" ? h(InspectView, { data: data[0] }) :
       tab[0] === "limits" ? h(LimitsView, { capsule: c }) : null
     );
@@ -288,15 +290,105 @@
     );
   }
 
+  var ROW_CAP = 50;
+
   function DbView(props) {
     var d = props.data;
+    var capsuleId = props.capsuleId;
     if (!d || !d.ok) return h("p", { className: "lb-err" }, (d && d.error) || (d && d.stderr) || "Failed to fetch database");
-    var tables = d.tables;
-    if (!tables) return h("pre", { className: "lb-pre" }, JSON.stringify(d, null, 2));
-    if (typeof tables === "string") {
-      try { tables = JSON.parse(tables); } catch (e) { return h("pre", { className: "lb-pre" }, tables); }
+    
+    // List mode: show table names
+    var rawTables = d.tables || d.output;
+    if (rawTables && typeof rawTables === "string") {
+      try { rawTables = JSON.parse(rawTables); } catch (e) {}
     }
-    var tableNames = Object.keys(tables || {});
+    
+    // If we got a list (array of names), show progressive disclosure
+    if (Array.isArray(rawTables)) {
+      return h(DbListView, { tableNames: rawTables, capsuleId: capsuleId });
+    }
+    
+    // If we got a dump (object with table→rows), show it
+    if (rawTables && typeof rawTables === "object") {
+      return h(DbDumpView, { tables: rawTables });
+    }
+    
+    return h("pre", { className: "lb-pre" }, JSON.stringify(d, null, 2));
+  }
+
+  function DbListView(props) {
+    var tableNames = props.tableNames || [];
+    var capsuleId = props.capsuleId;
+    var expanded = useState(null); // which table is expanded
+    var dumpCache = useState({}); // cached dump results
+    var loadingTable = useState(null);
+    var showAll = useState(false); // show all rows or cap
+
+    if (tableNames.length === 0) return h("p", { className: "lb-muted" }, "No tables.");
+
+    function loadTable(tname) {
+      if (dumpCache[0][tname]) {
+        expanded[1](expanded[0] === tname ? null : tname);
+        return;
+      }
+      loadingTable[1](tname);
+      getDb(capsuleId, "dump").then(function (r) {
+        var tables = r.tables || r.output;
+        if (typeof tables === "string") { try { tables = JSON.parse(tables); } catch (e) {} }
+        if (tables && typeof tables === "object") {
+          var cache = Object.assign({}, dumpCache[0]);
+          Object.keys(tables).forEach(function (k) { cache[k] = tables[k]; });
+          dumpCache[1](cache);
+        }
+        loadingTable[1](null);
+        expanded[1](tname);
+        showAll[1](false);
+      }).catch(function () { loadingTable[1](null); });
+    }
+
+    return h("div", { className: "lb-db-list" },
+      tableNames.map(function (tname) {
+        var rows = dumpCache[0][tname];
+        var isOpen = expanded[0] === tname;
+        var isLoading = loadingTable[0] === tname;
+        var rowCount = Array.isArray(rows) ? rows.length : 0;
+        var displayRows = showAll[0] ? rows : (rows || []).slice(0, ROW_CAP);
+        var truncated = rowCount > ROW_CAP && !showAll[0];
+
+        return h("div", { key: tname, className: "lb-db-table" },
+          h("div", { className: "lb-db-table-head", onClick: function () { loadTable(tname); } },
+            h(Icon, { d: isOpen ? ICO.chevronDown : ICO.chevronRight, size: 14 }),
+            h("span", { className: "lb-db-table-name" }, tname),
+            isLoading ? h("span", { className: "lb-muted" }, "loading…") :
+              rowCount > 0 ? h(Badge, { variant: "outline" }, rowCount + " rows") : null
+          ),
+          isOpen && rows ? (rowCount === 0
+            ? h("p", { className: "lb-muted lb-db-table-body" }, "Empty table")
+            : h("div", { className: "lb-db-table-body" },
+              h("table", { className: "lb-db-table-rows" },
+                h("thead", null, h("tr", null, Object.keys(rows[0]).map(function (k) { return h("th", { key: k }, k); }))),
+                h("tbody", null, displayRows.map(function (row, i) {
+                  return h("tr", { key: i }, Object.values(row).map(function (v, j) {
+                    var cellText = v === null ? "null" : String(v);
+                    if (cellText.length > 60) cellText = cellText.slice(0, 57) + "…";
+                    return h("td", { key: j, title: String(v) }, cellText);
+                  }));
+                }))
+              ),
+              truncated ? h("div", { className: "lb-db-truncated" },
+                h("span", { className: "lb-muted" }, "Showing " + ROW_CAP + " of " + rowCount),
+                h(Button, { size: "sm", variant: "ghost", onClick: function () { showAll[1](true); } }, "Show all")
+              ) : null
+            )
+          ) : null
+        );
+      })
+    );
+  }
+
+  function DbDumpView(props) {
+    var tables = props.tables;
+    var tableNames = Object.keys(tables);
     if (tableNames.length === 0) return h("p", { className: "lb-muted" }, "No tables.");
     return h("div", null,
       tableNames.map(function (tname) {
@@ -308,8 +400,12 @@
           ),
           rows && rows.length > 0 ? h("table", { className: "lb-db-table-rows" },
             h("thead", null, h("tr", null, Object.keys(rows[0]).map(function (k) { return h("th", { key: k }, k); }))),
-            h("tbody", null, rows.map(function (row, i) {
-              return h("tr", { key: i }, Object.values(row).map(function (v, j) { return h("td", { key: j }, String(v)); }));
+            h("tbody", null, rows.slice(0, ROW_CAP).map(function (row, i) {
+              return h("tr", { key: i }, Object.values(row).map(function (v, j) {
+                var cellText = v === null ? "null" : String(v);
+                if (cellText.length > 60) cellText = cellText.slice(0, 57) + "…";
+                return h("td", { key: j, title: String(v) }, cellText);
+              }));
             }))
           ) : h("p", { className: "lb-muted" }, "Empty table")
         );

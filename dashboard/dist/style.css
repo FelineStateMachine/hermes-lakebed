@@ -59,11 +59,14 @@
 
 /* Database tables */
 .lb-db-table { margin-bottom: 0.75rem; border: 1px solid var(--color-border, #2a2a2a); border-radius: var(--radius-sm, 0.375rem); overflow: hidden; }
-.lb-db-table-head { display: flex; align-items: center; gap: 0.5rem; padding: 0.375rem 0.5rem; background: var(--color-card, #161616); border-bottom: 1px solid var(--color-border, #2a2a2a); }
+.lb-db-table-head { display: flex; align-items: center; gap: 0.5rem; padding: 0.375rem 0.5rem; background: var(--color-card, #161616); border-bottom: 1px solid var(--color-border, #2a2a2a); cursor: pointer; }
+.lb-db-table-head:hover { background: var(--color-secondary, rgba(255,255,255,0.04)); }
 .lb-db-table-name { font-size: 0.82rem; font-weight: 600; color: var(--color-foreground, #eee); }
+.lb-db-table-body { padding: 0.25rem 0; }
 .lb-db-table-rows { width: 100%; border-collapse: collapse; font-size: 0.72rem; }
 .lb-db-table-rows th { text-align: left; padding: 0.25rem 0.375rem; border-bottom: 1px solid var(--color-border, #2a2a2a); color: var(--color-muted-foreground, #888); font-weight: 500; }
-.lb-db-table-rows td { padding: 0.25rem 0.375rem; border-bottom: 1px solid var(--color-border, #222); color: var(--color-foreground, #ddd); }
+.lb-db-table-rows td { padding: 0.25rem 0.375rem; border-bottom: 1px solid var(--color-border, #222); color: var(--color-foreground, #ddd); max-width: 20rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lb-db-truncated { display: flex; align-items: center; gap: 0.5rem; padding: 0.375rem 0.5rem; border-top: 1px solid var(--color-border, #2a2a2a); }
 
 /* Inspect view */
 .lb-inspect { display: flex; flex-direction: column; gap: 0.375rem; }
