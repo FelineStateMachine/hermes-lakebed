@@ -43,7 +43,7 @@ No `lakebed.config.ts` in v0.
 Define everything inside a single `capsule()` call in `server/index.ts`:
 
 ```typescript
-import { capsule, table, string, boolean } from "lakebed/server";
+import { capsule, table, string, boolean, query, mutation, endpoint } from "lakebed/server";
 
 export default capsule({
   schema: {
@@ -55,19 +55,24 @@ export default capsule({
   },
 
   queries: {
-    listTodos: ({ db, auth }) =>
-      db.todos.where({ ownerId: auth.userId }).orderBy("createdAt").all(),
+    todos: query((ctx) =>
+      ctx.db.todos
+        .where("ownerId", ctx.auth.userId)
+        .orderBy("createdAt", "desc")
+        .all()
+    ),
   },
 
   mutations: {
-    addTodo: ({ db, auth }, text: string) =>
-      db.todos.insert({ text, done: false, ownerId: auth.userId }),
+    addTodo: mutation((ctx, text: string) => {
+      ctx.db.todos.insert({ text, done: false, ownerId: ctx.auth.userId });
+    }),
 
-    toggleTodo: async ({ db, auth }, id: string) => {
-      const todo = await db.todos.get(id);
-      if (!todo || todo.ownerId !== auth.userId) return null; // re-check ownership
-      return db.todos.update(id, { done: !todo.done });
-    },
+    toggleTodo: mutation((ctx, id: string) => {
+      const todo = ctx.db.todos.get(id);
+      if (!todo || todo.ownerId !== ctx.auth.userId) return; // re-check ownership
+      ctx.db.todos.update(id, { done: !todo.done });
+    }),
   },
 
   endpoints: {
@@ -95,15 +100,12 @@ Anonymous deploys run bundled JS in a restricted source runtime, but authorizati
 
 ```typescript
 mutations: {
-  deleteTodo: async ({ db, auth }, id: string) => {
-    const todo = await db.todos.get(id);
-    if (!todo) return { ok: false, error: "not_found" };
-    if (todo.ownerId !== auth.userId) {
-      return { ok: false, error: "forbidden" }; // re-check ownership!
-    }
-    await db.todos.delete(id);
-    return { ok: true };
-  },
+  deleteTodo: mutation((ctx, id: string) => {
+    const todo = ctx.db.todos.get(id);
+    if (!todo) return;
+    if (todo.ownerId !== ctx.auth.userId) return; // re-check ownership!
+    ctx.db.todos.delete(id);
+  }),
 },
 ```
 
@@ -113,8 +115,8 @@ Table methods available on `db.<table>`:
 
 | Method | Description |
 |--------|-------------|
-| `.where({ field: value })` | Filter rows by field equality |
-| `.orderBy("field")` | Sort results (prefix `-` for descending) |
+| `.where(field, value)` | Filter rows by field equality |
+| `.orderBy(field, "asc"\|"desc")` | Sort results |
 | `.limit(n)` | Limit number of results |
 | `.all()` | Return all matching rows |
 | `.get(id)` | Fetch single row by id |
@@ -164,15 +166,18 @@ export default function App() {
 For webhooks and arbitrary HTTP:
 
 ```typescript
+import { endpoint, json, text } from "lakebed/server";
+
 endpoints: {
   webhook: endpoint({ method: "POST", path: "/webhook" }, async (ctx, req) => {
     const secret = ctx.env.WEBHOOK_SECRET;
-    const sig = req.headers.get("x-signature");
-    const body = await req.text();
-    // validate sig against body using secret…
-    const payload = JSON.parse(body);
-    await ctx.db.events.insert({ source: "webhook", data: payload });
-    return { status: 200, body: { ok: true } };
+    if (req.headers.get("x-signature") !== secret) {
+      return text("unauthorized", { status: 401 });
+    }
+    const body = await req.json();
+    ctx.db.events.insert({ source: "webhook", data: body });
+    ctx.log.info("webhook received", { source: "webhook" });
+    return json({ ok: true });
   }),
 },
 ```
@@ -192,8 +197,10 @@ Use `.env.lakebed.server` for webhook secrets — never put secrets in `client/`
 | `npx lakebed deploy [--json]` | Anonymous deploy (first) |
 | `npx lakebed claim` | Take ownership of an anonymous deploy, then re-deploy |
 | `npx lakebed auth login` | Owned deploys (writes `lakebed.json` with deployId) |
+| `npx lakebed auth as <name>` | Set global guest identity for local dev |
 | `npx lakebed token create --name X` | Deploy-scoped CI token |
 | `npx lakebed token create --personal --name X` | Owner-wide token |
+| `npx lakebed inspect <deploy-id> [--json]` | Hosted deploy metadata (requires deploy ID) |
 
 ## v0 Limitations
 
