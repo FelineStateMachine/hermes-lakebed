@@ -1,0 +1,11 @@
+name: lakebed
+version: 0.1.0
+description: Lakebed capsule management — CLI tools, capsule-authoring skill, and admin dashboard
+provides_tools:
+  - lakebed_create
+  - lakebed_dev
+  - lakebed_db
+  - lakebed_logs
+  - lakebed_deploy
+  - lakebed_inspect
+  - lakebed_token

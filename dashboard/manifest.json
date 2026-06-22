@@ -1,0 +1,14 @@
+{
+  "name": "lakebed",
+  "label": "Lakebed",
+  "description": "Manage Lakebed capsules — register, deploy, inspect, and trigger CLI actions from the dashboard",
+  "icon": "Package",
+  "version": "0.1.0",
+  "tab": {
+    "path": "/lakebed",
+    "position": "after:openspec"
+  },
+  "entry": "dist/index.js",
+  "css": "dist/style.css",
+  "api": "plugin_api.py"
+}

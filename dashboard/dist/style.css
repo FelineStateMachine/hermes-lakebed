@@ -1,0 +1,58 @@
+/* Lakebed dashboard plugin styles. Loaded via manifest "css" field.
+   Uses the dashboard's --color-* shadcn tokens so it reskins with the
+   active theme automatically. */
+
+.lb-page { display: flex; flex-direction: column; gap: 0.75rem; padding: 1rem; min-height: calc(100vh - 4rem); }
+.lb-loading { color: var(--color-muted-foreground, #888); }
+
+/* Header */
+.lb-header { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+.lb-header h2 { font-size: 1.1rem; font-weight: 600; margin: 0; color: var(--color-foreground, #eee); }
+.lb-header-actions { display: flex; align-items: center; gap: 0.5rem; margin-left: auto; }
+
+/* Empty state */
+.lb-empty { text-align: center; padding: 2rem; color: var(--color-muted-foreground, #888); display: flex; flex-direction: column; align-items: center; gap: 0.75rem; }
+
+/* Capsule list */
+.lb-capsule-list { display: flex; flex-direction: column; gap: 0.75rem; }
+
+/* Card */
+.lb-card { width: 100%; }
+.lb-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.5rem; }
+.lb-card-info { display: flex; flex-direction: column; gap: 0.125rem; min-width: 0; }
+.lb-card-name { font-weight: 600; font-size: 0.95rem; color: var(--color-foreground, #eee); cursor: pointer; }
+.lb-card-name:hover { color: var(--color-primary, #6b8afd); }
+.lb-card-path { font-size: 0.72rem; color: var(--color-muted-foreground, #777); font-family: var(--theme-font-mono, monospace); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lb-card-meta { display: flex; align-items: center; gap: 0.75rem; margin-top: 0.375rem; flex-wrap: wrap; }
+.lb-link { font-size: 0.75rem; color: var(--color-primary, #6b8afd); text-decoration: none; }
+.lb-link:hover { text-decoration: underline; }
+.lb-meta-time { font-size: 0.7rem; color: var(--color-muted-foreground, #666); }
+
+/* Card actions */
+.lb-card-actions { display: flex; align-items: center; gap: 0.375rem; flex-wrap: wrap; margin-top: 0.625rem; }
+
+/* Detail (expanded) */
+.lb-detail { margin-top: 0.75rem; border-top: 1px solid var(--color-border, #2a2a2a); padding-top: 0.625rem; }
+.lb-tabs { display: flex; gap: 0.25rem; margin-bottom: 0.5rem; }
+.lb-muted { color: var(--color-muted-foreground, #777); font-size: 0.82rem; }
+
+/* Jobs */
+.lb-jobs { display: flex; flex-direction: column; gap: 0.375rem; }
+.lb-job { padding: 0.5rem; border: 1px solid var(--color-border, #2a2a2a); border-radius: var(--radius-sm, 0.375rem); background: var(--color-popover, #1a1a1a); }
+.lb-job-head { display: flex; align-items: center; gap: 0.375rem; }
+.lb-job-action { font-size: 0.8rem; font-weight: 500; color: var(--color-foreground, #eee); }
+
+/* Pre / code */
+.lb-pre { font-family: var(--theme-font-mono, monospace); font-size: 0.72rem; background: var(--color-card, #111); border: 1px solid var(--color-border, #2a2a2a); border-radius: var(--radius-sm, 0.375rem); padding: 0.5rem; overflow-x: auto; max-height: 24rem; overflow-y: auto; color: var(--color-foreground, #ddd); white-space: pre-wrap; word-break: break-word; }
+.lb-pre-scroll { max-height: 20rem; }
+
+/* Dialog */
+.lb-dialog-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.5); display: flex; align-items: center; justify-content: center; z-index: 50; }
+.lb-dialog { background: var(--color-card, #161616); border: 1px solid var(--color-border, #2a2a2a); border-radius: var(--radius, 0.5rem); padding: 1.25rem; width: 28rem; max-width: 90vw; display: flex; flex-direction: column; gap: 0.75rem; }
+.lb-dialog h3 { margin: 0; font-size: 1rem; font-weight: 600; color: var(--color-foreground, #eee); }
+.lb-field { display: flex; flex-direction: column; gap: 0.25rem; }
+.lb-dialog-actions { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 0.5rem; }
+
+/* Errors */
+.lb-err { color: var(--color-destructive, #ef4444); font-size: 0.82rem; }
+.lb-err-sm { font-size: 0.72rem; }
