@@ -55,6 +55,7 @@
 /* Log entries */
 .lb-log-list { display: flex; flex-direction: column; gap: 0.25rem; max-height: 28rem; overflow-y: auto; }
 .lb-log-entry { display: flex; align-items: center; gap: 0.375rem; padding: 0.25rem 0.375rem; border-bottom: 1px solid var(--color-border, #222); font-size: 0.75rem; color: var(--color-foreground, #ddd); font-family: var(--theme-font-mono, monospace); }
+.lb-log-data { color: var(--color-muted-foreground, #888); font-size: 0.7rem; }
 
 /* Database tables */
 .lb-db-table { margin-bottom: 0.75rem; border: 1px solid var(--color-border, #2a2a2a); border-radius: var(--radius-sm, 0.375rem); overflow: hidden; }

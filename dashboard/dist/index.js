@@ -276,10 +276,13 @@
     return h("div", { className: "lb-log-list" },
       entries.map(function (entry, i) {
         if (typeof entry === "string") return h("div", { key: i, className: "lb-log-entry" }, entry);
+        var ts = entry.at || entry.timestamp || entry.time;
+        var dataStr = entry.data ? JSON.stringify(entry.data) : "";
         return h("div", { key: i, className: "lb-log-entry" },
           entry.level ? h(Badge, { variant: entry.level === "error" ? "destructive" : "outline" }, entry.level) : null,
-          entry.timestamp ? h("span", { className: "lb-meta-time" }, entry.timestamp) : null,
-          entry.message ? h("span", null, entry.message) : h("span", null, JSON.stringify(entry))
+          ts ? h("span", { className: "lb-meta-time" }, ts) : null,
+          entry.message ? h("span", null, entry.message) : null,
+          dataStr ? h("span", { className: "lb-log-data" }, dataStr) : null
         );
       })
     );
