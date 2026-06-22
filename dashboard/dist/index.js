@@ -1,12 +1,10 @@
 /**
  * Hermes Lakebed — Dashboard Plugin
  *
- * Manage Lakebed capsules — register, deploy, inspect, view logs/database,
- * and trigger CLI actions from the dashboard. Actions execute via the
- * plugin's tool layer against the Lakebed CLI.
+ * Single-capsule view model (like openspec): dropdown selector in toolbar,
+ * one active capsule shown in detail below. Actions are icon buttons.
  *
- * Plain IIFE, no build step. Uses window.__HERMES_PLUGIN_SDK__ for React +
- * shadcn primitives. Mirrors the openspec dashboard plugin pattern.
+ * Plain IIFE, no build step. Uses window.__HERMES_PLUGIN_SDK__.
  */
 (function () {
   "use strict";
@@ -63,6 +61,36 @@
     return "outline";
   }
 
+  // ── Icons ────────────────────────────────────────────────────────────
+  function Icon(_ref) {
+    var d = _ref.d, size = _ref.size;
+    var s = size || 16;
+    return h("svg", { width: s, height: s, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true },
+      h("path", { d: d })
+    );
+  }
+  var ICO = {
+    refresh: "M21 2v6h-6M3 12a9 9 0 0 1 15-6.7L21 8M3 22v-6h6M21 12a9 9 0 0 1-15 6.7L3 16",
+    plus: "M12 5v14M5 12h14",
+    trash: "M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M10 11v6M14 11v6",
+    share: "M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8M16 6l-4-4-4 4M12 2v13",
+    play: "M5 3l14 9-14 9V3z",
+    stop: "M6 6h12v12H6z",
+    search: "M11 17a6 6 0 1 0 0-12 6 6 0 0 0 0 12ZM21 21l-4.35-4.35",
+    link: "M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71",
+  };
+
+  // ── Icon button helper ───────────────────────────────────────────────
+  function IconButton(props) {
+    return h("button", {
+      className: "lb-icon-btn",
+      onClick: props.onClick,
+      title: props.title || "",
+      disabled: props.disabled || false,
+      "aria-label": props.title || "",
+    }, h(Icon, { d: props.icon, size: props.size || 16 }));
+  }
+
   // ── Register Dialog ──────────────────────────────────────────────────
   function RegisterDialog(props) {
     var name = useState(props.initialName || "");
@@ -73,8 +101,9 @@
     function save() {
       if (!name[0].trim() || !path[0].trim()) { err[1]("Name and path are required"); return; }
       saving[1](true); err[1](null);
-      addCapsule(name[0].trim(), path[0].trim()).then(function () {
-        saving[1](false); props.onClose();
+      addCapsule(name[0].trim(), path[0].trim()).then(function (res) {
+        saving[1](false);
+        props.onClose(res && res.capsule ? res.capsule.id : null);
       }).catch(function (e) { saving[1](false); err[1](apiErr(e)); });
     }
 
@@ -98,52 +127,32 @@
     );
   }
 
-  // ── Capsule Card ─────────────────────────────────────────────────────
-  function CapsuleCard(props) {
-    var c = props.capsule;
-    var busy = props.busyId === c.id;
-    var expanded = props.expandedId === c.id;
-    var devRunning = c.status === "dev running";
+  // ── Toolbar ──────────────────────────────────────────────────────────
+  function Toolbar(props) {
+    var capsules = props.capsules, activeId = props.activeId, onSelect = props.onSelect;
+    var onRefresh = props.onRefresh, onAdd = props.onAdd, onRemove = props.onRemove;
+    var cliOk = props.cliOk;
+    var active = capsules.find(function (c) { return c.id === activeId; });
 
-    function act(action, extra) {
-      props.onAction(c.id, Object.assign({ action: action }, extra || {}));
-    }
-
-    return h(Card, { className: "lb-card" },
-      h(CardContent, null,
-        h("div", { className: "lb-card-head" },
-          h("div", { className: "lb-card-info" },
-            h("span", { className: "lb-card-name", onClick: function () { props.onExpand(c.id); } }, c.name),
-            h("span", { className: "lb-card-path" }, c.path)
-          ),
-          h(Badge, { variant: statusColor(c.status) }, c.status)
-        ),
-        h("div", { className: "lb-card-meta" },
-          c.hosted_url ? h("a", { href: c.hosted_url, target: "_blank", rel: "noopener", className: "lb-link" }, c.hosted_url) : null,
-          c.last_deploy ? h("span", { className: "lb-meta-time" }, "Deployed: " + fmtTime(c.last_deploy)) : null,
-          c.expires_at ? h("span", { className: "lb-meta-time" }, "Expires: " + fmtTime(c.expires_at)) : null
-        ),
-        c.claim_url ? h("div", { className: "lb-card-meta" },
-          h("a", { href: c.claim_url, target: "_blank", rel: "noopener", className: "lb-link lb-link-sm" }, "Claim deploy →")
-        ) : null,
-        h("div", { className: "lb-card-actions" },
-          h(Button, { size: "sm", variant: "default", disabled: busy, onClick: function () { act("deploy"); } }, busy ? "…" : "Deploy"),
-          devRunning
-            ? h(Button, { size: "sm", variant: "destructive", disabled: busy, onClick: function () { act("stop"); } }, "Stop Dev")
-            : h(Button, { size: "sm", variant: "outline", disabled: busy, onClick: function () { act("dev"); } }, "Dev"),
-          h(Button, { size: "sm", variant: "outline", disabled: busy, onClick: function () { act("inspect"); } }, "Inspect"),
-          h(Button, { size: "sm", variant: "ghost", disabled: busy, onClick: function () { act("claim"); } }, "Claim"),
-          h(Button, { size: "sm", variant: "ghost", disabled: busy, onClick: function () { props.onExpand(c.id); } }, expanded ? "Hide" : "Details"),
-          h(Button, { size: "sm", variant: "ghost", onClick: function () { props.onRemove(c.id); } }, "Remove")
-        ),
-        expanded ? h(CapsuleDetail, { capsule: c, onAction: act, busy: busy }) : null
+    return h("div", { className: "lb-toolbar" },
+      h(Label, { htmlFor: "lb-capsule" }, "Capsule"),
+      h(Select, { id: "lb-capsule", value: activeId || "", onValueChange: onSelect },
+        capsules.length === 0 ? h(SelectOption, { value: "" }, "—") : null,
+        capsules.map(function (c) { return h(SelectOption, { key: c.id, value: c.id }, c.name + (c.status === "dev running" ? " (dev)" : c.hosted_url ? " (deployed)" : "")); })
+      ),
+      h(IconButton, { icon: ICO.refresh, onClick: onRefresh, title: "Refresh", disabled: capsules.length === 0 }),
+      h("div", { className: "lb-toolbar-actions" },
+        h(Badge, { variant: cliOk ? "default" : "destructive" }, cliOk ? "CLI ready" : "CLI missing"),
+        h(IconButton, { icon: ICO.trash, onClick: onRemove, title: "Remove capsule", disabled: !active }),
+        h(IconButton, { icon: ICO.plus, onClick: onAdd, title: "Register capsule" })
       )
     );
   }
 
-  // ── Capsule Detail (expanded) ────────────────────────────────────────
+  // ── Capsule Detail (single active view) ──────────────────────────────
   function CapsuleDetail(props) {
     var c = props.capsule;
+    var busy = props.busy;
     var tab = useState("jobs");
     var data = useState(null);
     var loading = useState(false);
@@ -161,10 +170,65 @@
       } else if (tab[0] === "inspect") {
         loading[1](true);
         getInspect(c.id).then(function (r) { data[1](r); loading[1](false); }).catch(function () { loading[1](false); });
+      } else if (tab[0] === "limits") {
+        loading[1](false); data[1](null);
       }
-    }, [tab[0], c.id]);
+    }, [tab[0], c.id, c.last_deploy]);
+
+    var devRunning = c.status === "dev running";
+    var hasUrl = Boolean(c.hosted_url);
+
+    function act(action, extra) {
+      props.onAction(c.id, Object.assign({ action: action }, extra || {}));
+    }
 
     return h("div", { className: "lb-detail" },
+      // Header row: name, path, status badge
+      h("div", { className: "lb-detail-head" },
+        h("div", { className: "lb-detail-info" },
+          h("span", { className: "lb-detail-name" }, c.name),
+          h("span", { className: "lb-detail-path" }, c.path)
+        ),
+        h(Badge, { variant: statusColor(c.status) }, c.status)
+      ),
+
+      // Deploy info
+      c.hosted_url ? h("div", { className: "lb-detail-row" },
+        h("span", { className: "lb-detail-label" }, "URL"),
+        h("a", { href: c.hosted_url, target: "_blank", rel: "noopener", className: "lb-link" }, c.hosted_url)
+      ) : null,
+      c.expires_at ? h("div", { className: "lb-detail-row" },
+        h("span", { className: "lb-detail-label" }, "Expires"),
+        h("span", null, fmtTime(c.expires_at))
+      ) : null,
+      c.claim_url ? h("div", { className: "lb-detail-row" },
+        h("span", { className: "lb-detail-label" }, "Claim"),
+        h("a", { href: c.claim_url, target: "_blank", rel: "noopener", className: "lb-link" }, "Claim deploy →")
+      ) : null,
+      c.dev_port ? h("div", { className: "lb-detail-row" },
+        h("span", { className: "lb-detail-label" }, "Dev"),
+        h("span", null, "http://localhost:" + c.dev_port + (devRunning ? "" : " (stopped)"))
+      ) : null,
+
+      // Action icons
+      h("div", { className: "lb-detail-actions" },
+        // Deploy (share icon) — disabled if already has URL
+        h(IconButton, {
+          icon: ICO.share, title: hasUrl ? "Already deployed" : "Deploy to Lakebed",
+          disabled: busy || hasUrl,
+          onClick: function () { act("deploy"); },
+        }),
+        // Dev (play/stop)
+        devRunning
+          ? h(IconButton, { icon: ICO.stop, title: "Stop dev server", disabled: busy, onClick: function () { act("stop"); } })
+          : h(IconButton, { icon: ICO.play, title: "Start dev server", disabled: busy, onClick: function () { act("dev"); } }),
+        // Inspect (magnifying glass)
+        h(IconButton, { icon: ICO.search, title: "Inspect hosted deploy", disabled: busy, onClick: function () { act("inspect"); } }),
+        // Claim (chain link)
+        h(IconButton, { icon: ICO.link, title: "Claim deploy", disabled: busy || !c.deploy_id, onClick: function () { act("claim"); } })
+      ),
+
+      // Tabs
       h("div", { className: "lb-tabs" },
         h(Button, { size: "sm", variant: tab[0] === "jobs" ? "default" : "ghost", onClick: function () { tab[1]("jobs"); } }, "Jobs"),
         h(Button, { size: "sm", variant: tab[0] === "logs" ? "default" : "ghost", onClick: function () { tab[1]("logs"); } }, "Logs"),
@@ -172,6 +236,8 @@
         h(Button, { size: "sm", variant: tab[0] === "inspect" ? "default" : "ghost", onClick: function () { tab[1]("inspect"); } }, "Inspect"),
         c.limits ? h(Button, { size: "sm", variant: tab[0] === "limits" ? "default" : "ghost", onClick: function () { tab[1]("limits"); } }, "Limits") : null
       ),
+
+      // Tab content
       loading[0] ? h("p", { className: "lb-muted" }, "Loading…") :
       tab[0] === "jobs" ? h(JobList, { data: data[0] }) :
       tab[0] === "logs" ? h(LogView, { data: data[0] }) :
@@ -301,14 +367,17 @@
     var cliOk = useState(true);
     var showDlg = useState(false);
     var busyId = useState(null);
-    var expandedId = useState(null);
+    var activeId = useState(null);
 
     function load() {
       loading[1](true);
       Promise.all([getCapsules(), getCliStatus()]).then(function (results) {
-        capsules[1](results[0].capsules || []);
+        var caps = results[0].capsules || [];
+        capsules[1](caps);
         cliOk[1](results[1].available);
         loading[1](false);
+        // Keep activeId or pick first
+        if (!activeId[0] && caps.length > 0) activeId[1](caps[0].id);
       }).catch(function (e) { err[1](apiErr(e)); loading[1](false); });
     }
 
@@ -323,40 +392,38 @@
       }).catch(function (e) { busyId[1](null); err[1](apiErr(e)); load(); });
     }
 
-    function onRemove(capsuleId) {
-      var c = capsules[0].find(function (x) { return x.id === capsuleId; });
+    function onRemove() {
+      if (!activeId[0]) return;
+      var c = capsules[0].find(function (x) { return x.id === activeId[0]; });
       if (!c) return;
       if (!window.confirm("Remove '" + c.name + "' from registry? (local files are not deleted)")) return;
-      removeCapsule(capsuleId).then(function () { load(); }).catch(function (e) { err[1](apiErr(e)); });
+      removeCapsule(activeId[0]).then(function () {
+        activeId[1](null);
+        load();
+      }).catch(function (e) { err[1](apiErr(e)); });
     }
 
-    function onExpand(id) { expandedId[1](expandedId[0] === id ? null : id); }
+    function onSelect(id) { activeId[1](id ? Number(id) : null); }
+
+    var active = capsules[0].find(function (c) { return c.id === activeId[0]; });
 
     if (loading[0]) return h("div", { className: "lb-page lb-loading" }, "Loading…");
 
     return h("div", { className: "lb-page" },
-      h("div", { className: "lb-header" },
-        h("h2", null, "Lakebed Capsules"),
-        h("div", { className: "lb-header-actions" },
-          h(Badge, { variant: cliOk[0] ? "default" : "destructive" }, cliOk[0] ? "CLI: available" : "CLI: not found"),
-          h(Button, { size: "sm", variant: "outline", onClick: function () { load(); } }, "Refresh"),
-          h(Button, { size: "sm", onClick: function () { showDlg[1](true); } }, "+ Register")
-        )
-      ),
+      h(Toolbar, {
+        capsules: capsules[0], activeId: activeId[0], onSelect: onSelect,
+        onRefresh: function () { load(); }, onAdd: function () { showDlg[1](true); },
+        onRemove: onRemove, cliOk: cliOk[0],
+      }),
       err[0] ? h("p", { className: "lb-err" }, err[0]) : null,
       capsules[0].length === 0 ? h("div", { className: "lb-empty" },
         h("p", null, "No capsules registered."),
-        h(Button, { onClick: function () { showDlg[1](true); } }, "Register your first capsule")
+        h(Button, { onClick: function () { showDlg[1](true); } }, h(Icon, { d: ICO.plus, size: 14 }), " Register your first capsule")
       ) : null,
-      h("div", { className: "lb-capsule-list" },
-        capsules[0].map(function (c) {
-          return h(CapsuleCard, {
-            key: c.id, capsule: c, busyId: busyId[0], expandedId: expandedId[0],
-            onAction: onAction, onRemove: onRemove, onExpand: onExpand,
-          });
-        })
-      ),
-      showDlg[0] ? h(RegisterDialog, { onClose: function () { showDlg[1](false); load(); } }) : null
+      active ? h(CapsuleDetail, { capsule: active, busy: busyId[0] === active.id, onAction: onAction }) : null,
+      showDlg[0] ? h(RegisterDialog, {
+        onClose: function (newId) { showDlg[1](false); load(); if (newId) activeId[1](newId); },
+      }) : null
     );
   }
 
