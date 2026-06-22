@@ -45,13 +45,14 @@
   function triggerAction(id, body) {
     return fetchJSON(BASE + "/capsules/" + encodeURIComponent(id) + "/action", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   }
-  function getLogs(id, port) { return fetchJSON(BASE + "/capsules/" + encodeURIComponent(id) + "/logs?port=" + (port || 3000)); }
-  function getDb(id, port, action) { return fetchJSON(BASE + "/capsules/" + encodeURIComponent(id) + "/db?port=" + (port || 3000) + "&action=" + (action || "list")); }
+  function getLogs(id) { return fetchJSON(BASE + "/capsules/" + encodeURIComponent(id) + "/logs"); }
+  function getDb(id, action) { return fetchJSON(BASE + "/capsules/" + encodeURIComponent(id) + "/db?action=" + (action || "list")); }
+  function getInspect(id) { return fetchJSON(BASE + "/capsules/" + encodeURIComponent(id) + "/inspect"); }
   function getCliStatus() { return fetchJSON(BASE + "/cli-status"); }
 
   function fmtTime(ts) {
     if (!ts) return "—";
-    var d = new Date(ts * 1000);
+    var d = new Date(typeof ts === "number" ? ts * 1000 : ts);
     return d.toLocaleString();
   }
   function statusColor(s) {
@@ -102,6 +103,7 @@
     var c = props.capsule;
     var busy = props.busyId === c.id;
     var expanded = props.expandedId === c.id;
+    var devRunning = c.status === "dev running";
 
     function act(action, extra) {
       props.onAction(c.id, Object.assign({ action: action }, extra || {}));
@@ -118,11 +120,17 @@
         ),
         h("div", { className: "lb-card-meta" },
           c.hosted_url ? h("a", { href: c.hosted_url, target: "_blank", rel: "noopener", className: "lb-link" }, c.hosted_url) : null,
-          c.last_deploy ? h("span", { className: "lb-meta-time" }, "Last deploy: " + fmtTime(c.last_deploy)) : null
+          c.last_deploy ? h("span", { className: "lb-meta-time" }, "Deployed: " + fmtTime(c.last_deploy)) : null,
+          c.expires_at ? h("span", { className: "lb-meta-time" }, "Expires: " + fmtTime(c.expires_at)) : null
         ),
+        c.claim_url ? h("div", { className: "lb-card-meta" },
+          h("a", { href: c.claim_url, target: "_blank", rel: "noopener", className: "lb-link lb-link-sm" }, "Claim deploy →")
+        ) : null,
         h("div", { className: "lb-card-actions" },
           h(Button, { size: "sm", variant: "default", disabled: busy, onClick: function () { act("deploy"); } }, busy ? "…" : "Deploy"),
-          h(Button, { size: "sm", variant: "outline", disabled: busy, onClick: function () { act("dev"); } }, "Dev"),
+          devRunning
+            ? h(Button, { size: "sm", variant: "destructive", disabled: busy, onClick: function () { act("stop"); } }, "Stop Dev")
+            : h(Button, { size: "sm", variant: "outline", disabled: busy, onClick: function () { act("dev"); } }, "Dev"),
           h(Button, { size: "sm", variant: "outline", disabled: busy, onClick: function () { act("inspect"); } }, "Inspect"),
           h(Button, { size: "sm", variant: "ghost", disabled: busy, onClick: function () { act("claim"); } }, "Claim"),
           h(Button, { size: "sm", variant: "ghost", disabled: busy, onClick: function () { props.onExpand(c.id); } }, expanded ? "Hide" : "Details"),
@@ -141,15 +149,18 @@
     var loading = useState(false);
 
     useEffect(function () {
-      if (tab[0] === "jobs" && props.capsule.id) {
+      if (tab[0] === "jobs") {
         loading[1](true);
         getCapsule(c.id).then(function (r) { data[1](r); loading[1](false); }).catch(function () { loading[1](false); });
       } else if (tab[0] === "logs") {
         loading[1](true);
-        getLogs(c.id, 3000).then(function (r) { data[1](r); loading[1](false); }).catch(function () { loading[1](false); });
+        getLogs(c.id).then(function (r) { data[1](r); loading[1](false); }).catch(function () { loading[1](false); });
       } else if (tab[0] === "db") {
         loading[1](true);
-        getDb(c.id, 3000, "dump").then(function (r) { data[1](r); loading[1](false); }).catch(function () { loading[1](false); });
+        getDb(c.id, "dump").then(function (r) { data[1](r); loading[1](false); }).catch(function () { loading[1](false); });
+      } else if (tab[0] === "inspect") {
+        loading[1](true);
+        getInspect(c.id).then(function (r) { data[1](r); loading[1](false); }).catch(function () { loading[1](false); });
       }
     }, [tab[0], c.id]);
 
@@ -157,12 +168,16 @@
       h("div", { className: "lb-tabs" },
         h(Button, { size: "sm", variant: tab[0] === "jobs" ? "default" : "ghost", onClick: function () { tab[1]("jobs"); } }, "Jobs"),
         h(Button, { size: "sm", variant: tab[0] === "logs" ? "default" : "ghost", onClick: function () { tab[1]("logs"); } }, "Logs"),
-        h(Button, { size: "sm", variant: tab[0] === "db" ? "default" : "ghost", onClick: function () { tab[1]("db"); } }, "Database")
+        h(Button, { size: "sm", variant: tab[0] === "db" ? "default" : "ghost", onClick: function () { tab[1]("db"); } }, "Database"),
+        h(Button, { size: "sm", variant: tab[0] === "inspect" ? "default" : "ghost", onClick: function () { tab[1]("inspect"); } }, "Inspect"),
+        c.limits ? h(Button, { size: "sm", variant: tab[0] === "limits" ? "default" : "ghost", onClick: function () { tab[1]("limits"); } }, "Limits") : null
       ),
       loading[0] ? h("p", { className: "lb-muted" }, "Loading…") :
       tab[0] === "jobs" ? h(JobList, { data: data[0] }) :
       tab[0] === "logs" ? h(LogView, { data: data[0] }) :
-      h(DbView, { data: data[0] })
+      tab[0] === "db" ? h(DbView, { data: data[0] }) :
+      tab[0] === "inspect" ? h(InspectView, { data: data[0] }) :
+      tab[0] === "limits" ? h(LimitsView, { capsule: c }) : null
     );
   }
 
@@ -178,7 +193,7 @@
             h("span", { className: "lb-meta-time" }, fmtTime(j.created_at))
           ),
           j.error ? h("p", { className: "lb-err lb-err-sm" }, j.error) : null,
-          j.result ? h("pre", { className: "lb-pre" }, JSON.stringify(j.result, null, 2).slice(0, 2000)) : null
+          j.result && j.result.url ? h("a", { href: j.result.url, target: "_blank", rel: "noopener", className: "lb-link" }, j.result.url) : null
         );
       })
     );
@@ -186,18 +201,96 @@
 
   function LogView(props) {
     var d = props.data;
-    if (!d || !d.ok) return h("p", { className: "lb-err" }, (d && d.error) || "Failed to fetch logs");
-    var logs = d.output || d.logs || d;
-    if (typeof logs === "string") return h("pre", { className: "lb-pre lb-pre-scroll" }, logs);
-    return h("pre", { className: "lb-pre lb-pre-scroll" }, JSON.stringify(logs, null, 2));
+    if (!d || !d.ok) return h("p", { className: "lb-err" }, (d && d.error) || (d && d.stderr) || "Failed to fetch logs");
+    var entries = d.entries || d.logs || [];
+    if (typeof entries === "string") {
+      try { entries = JSON.parse(entries); } catch (e) { return h("pre", { className: "lb-pre lb-pre-scroll" }, entries); }
+    }
+    if (!Array.isArray(entries) || entries.length === 0) return h("p", { className: "lb-muted" }, "No log entries.");
+    return h("div", { className: "lb-log-list" },
+      entries.map(function (entry, i) {
+        if (typeof entry === "string") return h("div", { key: i, className: "lb-log-entry" }, entry);
+        return h("div", { key: i, className: "lb-log-entry" },
+          entry.level ? h(Badge, { variant: entry.level === "error" ? "destructive" : "outline" }, entry.level) : null,
+          entry.timestamp ? h("span", { className: "lb-meta-time" }, entry.timestamp) : null,
+          entry.message ? h("span", null, entry.message) : h("span", null, JSON.stringify(entry))
+        );
+      })
+    );
   }
 
   function DbView(props) {
     var d = props.data;
-    if (!d || !d.ok) return h("p", { className: "lb-err" }, (d && d.error) || "Failed to fetch database");
-    var tables = d.tables || d.output || d;
-    if (typeof tables === "string") return h("pre", { className: "lb-pre" }, tables);
-    return h("pre", { className: "lb-pre lb-pre-scroll" }, JSON.stringify(tables, null, 2));
+    if (!d || !d.ok) return h("p", { className: "lb-err" }, (d && d.error) || (d && d.stderr) || "Failed to fetch database");
+    var tables = d.tables;
+    if (!tables) return h("pre", { className: "lb-pre" }, JSON.stringify(d, null, 2));
+    if (typeof tables === "string") {
+      try { tables = JSON.parse(tables); } catch (e) { return h("pre", { className: "lb-pre" }, tables); }
+    }
+    var tableNames = Object.keys(tables || {});
+    if (tableNames.length === 0) return h("p", { className: "lb-muted" }, "No tables.");
+    return h("div", null,
+      tableNames.map(function (tname) {
+        var rows = tables[tname];
+        return h("div", { key: tname, className: "lb-db-table" },
+          h("div", { className: "lb-db-table-head" },
+            h("span", { className: "lb-db-table-name" }, tname),
+            h(Badge, { variant: "outline" }, (Array.isArray(rows) ? rows.length : 0) + " rows")
+          ),
+          rows && rows.length > 0 ? h("table", { className: "lb-db-table-rows" },
+            h("thead", null, h("tr", null, Object.keys(rows[0]).map(function (k) { return h("th", { key: k }, k); }))),
+            h("tbody", null, rows.map(function (row, i) {
+              return h("tr", { key: i }, Object.values(row).map(function (v, j) { return h("td", { key: j }, String(v)); }));
+            }))
+          ) : h("p", { className: "lb-muted" }, "Empty table")
+        );
+      })
+    );
+  }
+
+  function InspectView(props) {
+    var d = props.data;
+    if (!d || !d.ok) return h("p", { className: "lb-err" }, (d && d.error) || (d && d.stderr) || "Failed to inspect");
+    return h("div", { className: "lb-inspect" },
+      d.name ? h("div", { className: "lb-inspect-row" }, h("span", { className: "lb-inspect-label" }, "Name"), h("span", null, d.name)) : null,
+      d.deployId ? h("div", { className: "lb-inspect-row" }, h("span", { className: "lb-inspect-label" }, "Deploy ID"), h("span", null, d.deployId)) : null,
+      d.inspectPolicy ? h("div", { className: "lb-inspect-row" }, h("span", { className: "lb-inspect-label" }, "Policy"), h(Badge, { variant: d.inspectPolicy === "private" ? "default" : "outline" }, d.inspectPolicy)) : null,
+      d.expiresAt ? h("div", { className: "lb-inspect-row" }, h("span", { className: "lb-inspect-label" }, "Expires"), h("span", null, fmtTime(d.expiresAt))) : null,
+      d.endpoints && d.endpoints.length ? h("div", { className: "lb-inspect-section" },
+        h("span", { className: "lb-inspect-label" }, "Endpoints"),
+        d.endpoints.map(function (ep, i) {
+          return h("div", { key: i, className: "lb-inspect-row" },
+            h(Badge, { variant: "outline" }, ep.method),
+            h("span", { className: "lb-inspect-path" }, ep.path),
+            ep.name ? h("span", { className: "lb-muted" }, ep.name) : null
+          );
+        })
+      ) : null,
+      d.mutations && d.mutations.length ? h("div", { className: "lb-inspect-section" },
+        h("span", { className: "lb-inspect-label" }, "Mutations"),
+        d.mutations.map(function (m, i) { return h("div", { key: i, className: "lb-inspect-row" }, h("span", { className: "lb-inspect-path" }, m.name || m)); })
+      ) : null,
+      d.queries && d.queries.length ? h("div", { className: "lb-inspect-section" },
+        h("span", { className: "lb-inspect-label" }, "Queries"),
+        d.queries.map(function (q, i) { return h("div", { key: i, className: "lb-inspect-row" }, h("span", { className: "lb-inspect-path" }, q.name || q)); })
+      ) : null
+    );
+  }
+
+  function LimitsView(props) {
+    var c = props.capsule;
+    var limits = c.limits;
+    if (!limits) return h("p", { className: "lb-muted" }, "No limits data. Run inspect to fetch.");
+    return h("div", { className: "lb-inspect" },
+      Object.keys(limits).map(function (key) {
+        var val = limits[key];
+        if (typeof val === "number" && val > 1024) val = (val / 1024).toFixed(1) + "K";
+        return h("div", { key: key, className: "lb-inspect-row" },
+          h("span", { className: "lb-inspect-label" }, key),
+          h("span", null, String(val))
+        );
+      })
+    );
   }
 
   // ── Main Page ────────────────────────────────────────────────────────

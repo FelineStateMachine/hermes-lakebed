@@ -36,17 +36,27 @@ def _connect() -> sqlite3.Connection:
     conn.execute(
         """
         CREATE TABLE IF NOT EXISTS lakebed_capsules (
-            id          INTEGER PRIMARY KEY AUTOINCREMENT,
-            name        TEXT NOT NULL,
-            path        TEXT NOT NULL UNIQUE,
-            deploy_id   TEXT,
-            hosted_url  TEXT,
-            last_deploy REAL,
-            status      TEXT NOT NULL DEFAULT 'registered',
-            created_at  REAL NOT NULL
+            id              INTEGER PRIMARY KEY AUTOINCREMENT,
+            name            TEXT NOT NULL,
+            path            TEXT NOT NULL UNIQUE,
+            deploy_id       TEXT,
+            hosted_url      TEXT,
+            expires_at      TEXT,
+            claim_url       TEXT,
+            inspect_urls    TEXT,
+            limits          TEXT,
+            endpoints       TEXT,
+            inspect_policy  TEXT,
+            last_deploy     REAL,
+            status          TEXT NOT NULL DEFAULT 'registered',
+            dev_port        INTEGER,
+            dev_pid         INTEGER,
+            created_at      REAL NOT NULL
         )
         """
     )
+    # Migrate: add columns if they don't exist (for existing DBs)
+    _migrate(conn)
     conn.execute(
         """
         CREATE TABLE IF NOT EXISTS lakebed_jobs (
@@ -65,6 +75,24 @@ def _connect() -> sqlite3.Connection:
     return conn
 
 
+def _migrate(conn: sqlite3.Connection) -> None:
+    """Add columns that may not exist in older DB versions."""
+    existing = {row[1] for row in conn.execute("PRAGMA table_info(lakebed_capsules)").fetchall()}
+    additions = {
+        "expires_at": "TEXT",
+        "claim_url": "TEXT",
+        "inspect_urls": "TEXT",
+        "limits": "TEXT",
+        "endpoints": "TEXT",
+        "inspect_policy": "TEXT",
+        "dev_port": "INTEGER",
+        "dev_pid": "INTEGER",
+    }
+    for col, coltype in additions.items():
+        if col not in existing:
+            conn.execute(f"ALTER TABLE lakebed_capsules ADD COLUMN {col} {coltype}")
+
+
 # --------------------------------------------------------------------------- #
 # Capsule CRUD
 # --------------------------------------------------------------------------- #
@@ -76,7 +104,7 @@ def list_capsules() -> list[dict[str, Any]]:
         rows = conn.execute(
             "SELECT * FROM lakebed_capsules ORDER BY created_at DESC"
         ).fetchall()
-        return [dict(r) for r in rows]
+        return [_decode_capsule(r) for r in rows]
     finally:
         conn.close()
 
@@ -88,7 +116,7 @@ def get_capsule(capsule_id: int) -> Optional[dict[str, Any]]:
         row = conn.execute(
             "SELECT * FROM lakebed_capsules WHERE id = ?", (capsule_id,)
         ).fetchone()
-        return dict(row) if row else None
+        return _decode_capsule(row) if row else None
     finally:
         conn.close()
 
@@ -131,6 +159,12 @@ def update_capsule(
     *,
     deploy_id: Optional[str] = None,
     hosted_url: Optional[str] = None,
+    expires_at: Optional[str] = None,
+    claim_url: Optional[str] = None,
+    inspect_urls: Optional[dict] = None,
+    limits: Optional[dict] = None,
+    endpoints: Optional[list] = None,
+    inspect_policy: Optional[str] = None,
     status: Optional[str] = None,
 ) -> Optional[dict[str, Any]]:
     """Update capsule metadata after a deploy or inspect."""
@@ -139,7 +173,7 @@ def update_capsule(
         capsule = get_capsule(capsule_id)
         if not capsule:
             return None
-        fields = []
+        fields: list[str] = []
         values: list[Any] = []
         if deploy_id is not None:
             fields.append("deploy_id = ?")
@@ -147,6 +181,24 @@ def update_capsule(
         if hosted_url is not None:
             fields.append("hosted_url = ?")
             values.append(hosted_url)
+        if expires_at is not None:
+            fields.append("expires_at = ?")
+            values.append(expires_at)
+        if claim_url is not None:
+            fields.append("claim_url = ?")
+            values.append(claim_url)
+        if inspect_urls is not None:
+            fields.append("inspect_urls = ?")
+            values.append(json.dumps(inspect_urls))
+        if limits is not None:
+            fields.append("limits = ?")
+            values.append(json.dumps(limits))
+        if endpoints is not None:
+            fields.append("endpoints = ?")
+            values.append(json.dumps(endpoints))
+        if inspect_policy is not None:
+            fields.append("inspect_policy = ?")
+            values.append(inspect_policy)
         if status is not None:
             fields.append("status = ?")
             values.append(status)
@@ -164,6 +216,47 @@ def update_capsule(
         return get_capsule(capsule_id)
     finally:
         conn.close()
+
+
+def set_dev_server(capsule_id: int, pid: int, port: int) -> Optional[dict[str, Any]]:
+    """Record that a dev server is running for this capsule."""
+    conn = _connect()
+    try:
+        conn.execute(
+            "UPDATE lakebed_capsules SET dev_pid = ?, dev_port = ?, status = 'dev running' WHERE id = ?",
+            (pid, port, capsule_id),
+        )
+        conn.commit()
+        return get_capsule(capsule_id)
+    finally:
+        conn.close()
+
+
+def clear_dev_server(capsule_id: int) -> Optional[dict[str, Any]]:
+    """Mark dev server as stopped."""
+    conn = _connect()
+    try:
+        conn.execute(
+            "UPDATE lakebed_capsules SET dev_pid = NULL, dev_port = NULL, status = 'stopped' WHERE id = ?",
+            (capsule_id,),
+        )
+        conn.commit()
+        return get_capsule(capsule_id)
+    finally:
+        conn.close()
+
+
+def _decode_capsule(row: sqlite3.Row) -> dict[str, Any]:
+    """Decode JSON fields in a capsule row."""
+    c = dict(row)
+    for field in ("inspect_urls", "limits", "endpoints"):
+        raw = c.get(field)
+        if raw and isinstance(raw, str):
+            try:
+                c[field] = json.loads(raw)
+            except Exception:
+                pass
+    return c
 
 
 # --------------------------------------------------------------------------- #
