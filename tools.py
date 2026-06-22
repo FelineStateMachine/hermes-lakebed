@@ -349,18 +349,29 @@ def lakebed_inspect(args: dict, **kwargs) -> str:
     if err:
         return json.dumps({"ok": False, "error": err})
 
-    # Check for lakebed.json or .lakebed/deploy.json
-    has_lakebed_json = (capsule_dir / "lakebed.json").exists()
-    has_deploy_json = (capsule_dir / ".lakebed" / "deploy.json").exists()
+    # Try to read deploy ID from .lakebed/deploy.json or lakebed.json
+    deploy_id = None
+    deploy_json = capsule_dir / ".lakebed" / "deploy.json"
+    lakebed_json = capsule_dir / "lakebed.json"
+    for json_path in (deploy_json, lakebed_json):
+        if json_path.exists():
+            try:
+                import json as _json
+                data = _json.loads(json_path.read_text())
+                deploy_id = data.get("deployId")
+                if deploy_id:
+                    break
+            except Exception:
+                pass
 
-    if not has_lakebed_json and not has_deploy_json:
+    if not deploy_id:
         return json.dumps({
             "ok": False,
-            "error": "No lakebed.json or .lakebed/deploy.json found. Deploy or claim first.",
+            "error": "No deploy ID found. Deploy or claim first (looking for .lakebed/deploy.json or lakebed.json).",
         })
 
     result = _run(
-        ["inspect"],
+        ["inspect", deploy_id, "--json"],
         workdir=capsule_dir,
         timeout=15,
     )
